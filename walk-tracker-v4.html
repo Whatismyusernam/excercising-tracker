@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>산책 적립 v3</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root{
+    --bg:#eef1f5;--surface:#ffffff;--surface2:#f6f8fa;
+    --line:#e5e8ed;--line2:#dadde3;
+    --ink:#17171a;--muted:#8a8f98;--hint:#b0b4bb;
+    --navy:#185fa5;--navy-deep:#042c53;--navy-soft:#e6f1fb;--navy-mid:#b5d4f4;--run:#0c447c;
+    --bad:#e24b4a;--bad-soft:#fcebeb;--bad-deep:#a32d2d;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+    -webkit-font-smoothing:antialiased;max-width:480px;margin:0 auto;
+    display:flex;flex-direction:column;height:100vh;
+  }
+  .screen{flex:1;overflow-y:auto;padding:18px 18px 10px;display:flex;flex-direction:column;gap:14px}
+  .tab{display:none;flex-direction:column;gap:14px}
+  .tab.active{display:flex}
+  .eyebrow{font-size:12px;letter-spacing:.04em;color:var(--muted);font-weight:500}
+  .h{font-size:18px;font-weight:600;margin-bottom:2px;color:var(--ink)}
+  .hsub{font-size:13px;color:var(--muted);margin-bottom:4px}
+
+  .streak{display:flex;align-items:center;gap:14px;background:var(--surface);border:.5px solid var(--line);border-radius:16px;padding:16px}
+  .flame{width:46px;height:46px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--surface2);border:.5px solid var(--line);font-size:22px;filter:grayscale(.6);transition:all .3s}
+  .flame.lit{background:var(--navy-soft);border-color:var(--navy-mid);filter:none}
+  .streak .n{font-size:26px;font-weight:600;line-height:1;color:var(--ink)}
+  .streak .n b{color:var(--navy-deep)}
+  .streak .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .streak .best{font-size:12px;color:var(--navy-deep);margin-top:4px;font-weight:500}
+  .streak .right{margin-left:auto;text-align:right}
+  .streak .goal{font-size:12px;color:var(--muted)}
+  .streak .goalv{font-size:14px;font-weight:600;color:var(--ink)}
+  .streak.done .goalv{color:var(--navy-deep)}
+
+  .bank{background:#103a68;border-radius:18px;padding:22px}
+  .bank .label{font-size:13px;color:#9cc2e8;margin-bottom:10px;font-weight:500}
+  .bank .bal{font-weight:600;line-height:1;font-size:46px;letter-spacing:-.02em;color:#ffffff}
+  .bank .bal .unit{font-size:18px;font-weight:500;color:#9cc2e8;margin-left:5px}
+  .bank .meta{margin-top:10px;font-size:13px;color:#9cc2e8}
+  .bank .meta b{font-weight:600;color:#ffffff}
+  .bank .today{display:inline-block;margin-top:12px;font-size:12px;color:#103a68;background:#9cc2e8;padding:5px 11px;border-radius:20px;font-weight:600}
+
+  .stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  .stat{background:var(--surface);border:.5px solid var(--line);border-radius:14px;padding:13px 8px;text-align:center}
+  .stat .v{font-size:20px;font-weight:600;color:var(--ink)}
+  .stat .k{font-size:11px;color:var(--muted);margin-top:4px}
+
+  .sportseg{display:flex;gap:6px;background:var(--surface);border:.5px solid var(--line);border-radius:14px;padding:5px}
+  .sportseg button{flex:1;border:none;background:none;font-family:inherit;font-size:14px;font-weight:500;color:var(--muted);padding:10px;border-radius:10px;cursor:pointer;transition:all .15s}
+  .sportseg button.on{background:#103a68;color:#fff}
+  .mode{display:flex;align-items:center;justify-content:center;gap:8px;border-radius:14px;padding:13px;font-size:14px;font-weight:500;border:.5px solid var(--line);background:var(--surface);color:var(--muted)}
+  .mode .dot{width:9px;height:9px;border-radius:50%;background:var(--hint)}
+  .mode.walk{border-color:var(--navy-mid);background:var(--navy-soft);color:var(--navy-deep)}.mode.walk .dot{background:var(--navy)}
+  .mode.run{border-color:var(--navy);background:#d2e7f7;color:var(--run)}.mode.run .dot{background:var(--run)}
+  .mode.cycle{border-color:var(--navy-mid);background:#e3edf7;color:#0c447c}.mode.cycle .dot{background:#185fa5}
+  .mode.vehicle{border-color:#f7c1c1;background:var(--bad-soft);color:var(--bad-deep)}.mode.vehicle .dot{background:var(--bad)}
+
+  .map{background:var(--surface);border:.5px solid var(--line);border-radius:18px;overflow:hidden;position:relative;isolation:isolate}
+  #map{width:100%;height:220px;background:var(--surface2)}
+  .gps{position:absolute;top:10px;left:12px;z-index:1000;font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.85);padding:5px 9px;border-radius:20px;border:.5px solid var(--line)}
+  .gps .led{width:8px;height:8px;border-radius:50%;background:var(--hint)}
+  .gps.good .led{background:var(--navy)}.gps.weak .led{background:var(--bad)}
+
+  .mission{background:var(--surface);border:.5px solid var(--line);border-radius:14px;padding:15px 16px}
+  .mission.done{border-color:var(--navy-mid);background:var(--navy-soft)}
+  .mission .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  .mission .ttl{font-size:14px;font-weight:500;color:var(--ink)}
+  .mission.done .ttl{color:var(--navy-deep)}
+  .mission .rw{font-size:12px;color:var(--navy-deep);font-weight:600;flex:none}
+  .mbar{height:7px;background:var(--surface2);border-radius:5px;overflow:hidden;border:.5px solid var(--line);margin-top:11px}
+  .mission.done .mbar{background:#d2e7f7}
+  .mbar>i{display:block;height:100%;background:var(--navy);width:0;transition:width .4s}
+  .mission .pg{font-size:11px;color:var(--muted);margin-top:7px}
+
+  .badges{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .badge{background:var(--surface);border:.5px solid var(--line);border-radius:14px;padding:15px 8px;text-align:center;opacity:.55}
+  .badge.got{opacity:1;border-color:var(--navy-mid);background:var(--navy-soft)}
+  .badge .ic{font-size:26px;filter:grayscale(1)}
+  .badge.got .ic{filter:none}
+  .badge .bl{font-size:12px;font-weight:500;margin-top:8px;color:var(--ink)}
+  .badge .bd{font-size:10px;color:var(--muted);margin-top:4px;line-height:1.4}
+  .badge.got .bd{color:var(--navy-deep)}
+
+  .card{background:var(--surface);border:.5px solid var(--line);border-radius:16px;padding:16px}
+  .chart{display:flex;align-items:flex-end;gap:7px;height:130px;margin-top:6px}
+  .chart .col{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+  .chart .bar{width:100%;background:var(--navy-mid);border-radius:5px 5px 0 0;min-height:3px;transition:height .4s}
+  .chart .bar.today{background:var(--navy)}
+  .chart .lab{font-size:10px;color:var(--muted)}
+  .chart .val{font-size:9px;color:var(--hint)}
+  .journey .head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:9px}
+  .journey .title{font-size:14px;font-weight:600;color:var(--ink)}.journey .pct{font-size:13px;color:var(--navy-deep);font-weight:500}
+  .bar9{height:9px;background:var(--surface2);border-radius:6px;overflow:hidden;border:.5px solid var(--line)}
+  .bar9>i{display:block;height:100%;background:var(--navy);width:0;transition:width .5s}
+  .journey .left{font-size:12px;color:var(--muted);margin-top:8px}.journey .left b{color:var(--ink);font-weight:500}
+  .sumgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sumgrid .s{background:var(--surface2);border-radius:12px;padding:13px;text-align:center}
+  .sumgrid .s .v{font-size:19px;font-weight:600;color:var(--ink)}
+  .sumgrid .s .k{font-size:11px;color:var(--muted);margin-top:4px}
+  .league{display:flex;flex-direction:column;gap:6px}
+  .lrow{display:flex;align-items:center;gap:12px;background:var(--surface);border:.5px solid var(--line);border-radius:12px;padding:12px 14px}
+  .lrow.me{border-color:var(--navy-mid);background:var(--navy-soft)}
+  .lrow .rank{font-size:14px;font-weight:600;color:var(--muted);width:20px;text-align:center}
+  .lrow.me .rank{color:var(--navy-deep)}
+  .lrow .lname{font-size:14px;color:var(--ink);flex:1}
+  .lrow.me .lname{font-weight:600;color:var(--navy-deep)}
+  .lrow .ldist{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  .banner{margin:0 18px;border-radius:14px;padding:12px 14px;font-size:13px;line-height:1.5;display:none;border:.5px solid}
+  .banner.show{display:block}
+  .banner.bad{background:var(--bad-soft);border-color:#f7c1c1;color:var(--bad-deep)}
+  .banner.warn{background:var(--surface2);border-color:var(--line);color:#5f5e5a}
+  .banner.good{background:var(--navy-soft);border-color:var(--navy-mid);color:var(--navy-deep)}
+  .dock{padding:12px 18px;display:flex;gap:10px;border-top:.5px solid var(--line);background:var(--bg)}
+  .dock button{flex:1;border:none;border-radius:13px;padding:15px;font-size:15px;font-weight:600;font-family:inherit;cursor:pointer;transition:transform .08s,opacity .2s}
+  .dock button:active{transform:scale(.97)}.dock button:disabled{opacity:.4}
+  .primary{background:var(--navy);color:#ffffff}
+  .stop{background:var(--surface2);color:var(--bad-deep);border:.5px solid var(--line)}
+  .ghost{background:var(--surface2);color:var(--muted);border:.5px solid var(--line)}
+  .tabbar{display:flex;border-top:.5px solid var(--line);background:var(--surface);padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar button{flex:1;background:none;border:none;color:var(--muted);font-family:inherit;font-size:11px;padding:11px 4px 13px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .tabbar button .ti{font-size:20px;line-height:1}
+  .tabbar button.on{color:var(--navy-deep)}
+  .badgeDot{position:relative}
+  .badgeDot.alert::after{content:'';position:absolute;top:7px;right:50%;margin-right:-16px;width:7px;height:7px;background:var(--navy);border-radius:50%}
+  .note{font-size:11px;color:var(--muted);text-align:center;line-height:1.5;padding:0 18px}
+  .danger-link{background:none;border:none;color:var(--hint);font-size:12px;text-decoration:underline;padding:4px;cursor:pointer}
+</style>
+</head>
+<body>
+
+<div class="screen">
+
+  <!-- 홈 -->
+  <section id="tab-home" class="tab active">
+    <div class="eyebrow">산책 적립 · v3</div>
+    <div class="streak" id="streakCard">
+      <div class="flame" id="flame">🔥</div>
+      <div><div class="n"><b id="streakN">0</b>일 연속</div><div class="sub" id="streakSub">오늘 목표를 채우면 불이 켜져요</div><div class="best">최고 <b id="streakBest">0</b>일</div></div>
+      <div class="right"><div class="goal">오늘 목표</div><div class="goalv" id="goalV">0 / 300m</div></div>
+    </div>
+    <div class="bank">
+      <div class="label">걸음 저축통장 (누적)</div>
+      <div class="bal"><span id="bankBal">0</span><span class="unit">P</span></div>
+      <div class="meta">현재 환산 <b id="bankWon">0</b>원 · 모을수록 불어나요</div>
+      <div class="today" id="todayChip">오늘 +0 P</div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="v" id="dist">0</div><div class="k">오늘 거리 (m)</div></div>
+      <div class="stat"><div class="v" id="time">0:00</div><div class="k">시간</div></div>
+      <div class="stat"><div class="v" id="speed">0.0</div><div class="k">속도 (km/h)</div></div>
+    </div>
+    <div class="sportseg" id="sportSeg">
+      <button class="on" data-sport="walk">걷기</button>
+      <button data-sport="run">달리기</button>
+      <button data-sport="cycle">자전거</button>
+    </div>
+    <div class="mode" id="mode"><span class="dot"></span><span id="modeText">대기 중</span></div>
+    <div class="map"><div id="map"></div><div class="gps" id="gps"><span class="led"></span><span id="gpsText">GPS 대기</span></div></div>
+  </section>
+
+  <!-- 미션 -->
+  <section id="tab-mission" class="tab">
+    <div><div class="h">오늘의 미션</div><div class="hsub" id="missionDate">매일 자정에 새 미션이 도착해요</div></div>
+    <div id="missionList"></div>
+  </section>
+
+  <!-- 업적 -->
+  <section id="tab-badge" class="tab">
+    <div><div class="h">업적</div><div class="hsub">걸으면서 하나씩 모아보세요</div></div>
+    <div class="badges" id="badgeGrid"></div>
+  </section>
+
+  <!-- 기록 -->
+  <section id="tab-record" class="tab">
+    <div><div class="h">최근 7일</div><div class="hsub">하루하루 걸은 거리 (m)</div></div>
+    <div class="card"><div class="chart" id="chart"></div></div>
+    <div class="sumgrid">
+      <div class="s"><div class="v" id="sumDays">0</div><div class="k">걸은 날</div></div>
+      <div class="s"><div class="v" id="sumRun">0</div><div class="k">누적 뛰기 (m)</div></div>
+    </div>
+    <div class="note"><button class="danger-link" id="wipeBtn">전체 기록 삭제</button></div>
+  </section>
+
+  <section id="tab-league" class="tab">
+    <div><div class="h">이번 주 3종목 도전</div><div class="hsub" id="multiStatus">3종목 모두 300m 달성하면 1,000P</div></div>
+    <div id="multiList"></div>
+    <div style="margin-top:4px"><div class="h" id="leagueSport">걷기 리그</div><div class="hsub">이번 주 거리 순위 · <span style="color:var(--navy-deep);font-weight:500">가상 미리보기</span> · 서버 연결 시 실제 경쟁</div></div>
+    <div class="league" id="leagueList"></div>
+  </section>
+
+</div>
+
+<div class="banner bad" id="banBad"></div>
+<div class="banner warn" id="banWarn"></div>
+<div class="banner good" id="banGood"></div>
+
+<div class="dock">
+  <button class="primary" id="startBtn">산책 시작</button>
+  <button class="stop" id="stopBtn" disabled>정지</button>
+  <button class="ghost" id="simBtn" style="flex:.8">시뮬</button>
+</div>
+
+<nav class="tabbar">
+  <button class="on" data-tab="home"><span class="ti">🏠</span>홈</button>
+  <button data-tab="mission"><span class="ti">🎯</span>미션</button>
+  <button class="badgeDot" data-tab="badge"><span class="ti">🏅</span>업적</button>
+  <button data-tab="record"><span class="ti">📊</span>기록</button>
+  <button data-tab="league"><span class="ti">🏆</span>리그</button>
+</nav>
+
+<script>
+// ===== 영구 상태 =====
+const KEY='walkapp_v3';let mem=null;
+function def(){return{streak:0,lastDate:null,todayDate:null,todayDist:0,todayRun:0,bank:0,journey:0,runTotal:0,history:{},missions:{date:null,list:[]},badges:{},maxStreak:0,week:{key:null,walk:0,run:0,cycle:0,bonus:false}};}
+function load(){try{const r=localStorage.getItem(KEY);return r?Object.assign(def(),JSON.parse(r)):def();}catch(e){return mem||def();}}
+function save(){mem=P;try{localStorage.setItem(KEY,JSON.stringify(P));}catch(e){}}
+let P=load();
+
+// ===== 파라미터 =====
+const SPORTS={walk:{label:'걷기',rate:1,vmax:10},run:{label:'달리기',rate:.75,vmax:25},cycle:{label:'자전거',rate:.3,vmax:45}};
+const MULTI_GOAL=300,MULTI_REWARD=1000;
+const LEAGUE={walk:[['바람산책',6800],['저녁걷기',5200],['만보왕',4100],['느긋한걸음',2800]],run:[['러너프로',9500],['새벽조깅',7200],['마라토너',5800],['초보러너',3100]],cycle:[['로드킹',32000],['주말라이더',24000],['자전거여행',18000],['입문라이더',9000]]};
+let currentSport='walk';
+const VEHICLE_CONSEC=3,MAX_ACC=35,P_TO_WON=.015;
+const DAILY_GOAL=300;
+
+// ===== 미션 풀 =====
+const POOL=[
+  {id:'d1000',type:'today',target:1000,label:'오늘 1,000m 걷기',reward:300},
+  {id:'d2000',type:'today',target:2000,label:'오늘 2,000m 걷기',reward:700},
+  {id:'s500',type:'session',target:500,label:'한 번에 500m 이어 걷기',reward:250},
+  {id:'s800',type:'session',target:800,label:'한 번에 800m 이어 걷기',reward:400},
+  {id:'r150',type:'run',target:150,label:'뛰기로 150m 달리기',reward:350},
+  {id:'r300',type:'run',target:300,label:'뛰기로 300m 달리기',reward:600},
+];
+function genMissions(d){
+  const seed=[...d].reduce((a,c)=>a+c.charCodeAt(0),0);
+  let i1=seed%POOL.length, i2=(seed*7+3)%POOL.length;
+  if(i2===i1)i2=(i2+1)%POOL.length;
+  return [POOL[i1],POOL[i2]].map(m=>({...m,progress:0,done:false}));
+}
+
+// ===== 뱃지 =====
+const BADGES=[
+  {id:'first5k',ic:'🌱',label:'첫 5km',desc:'누적 5km 걷기',cond:p=>p.journey>=5000},
+  {id:'ten10k',ic:'🚶',label:'10km 클럽',desc:'누적 10km',cond:p=>p.journey>=10000},
+  {id:'olle',ic:'🎖️',label:'15km 클럽',desc:'누적 15km',cond:p=>p.journey>=15000},
+  {id:'streak7',ic:'🔥',label:'7일 연속',desc:'스트릭 7일',cond:p=>p.streak>=7},
+  {id:'runner',ic:'⚡',label:'러너',desc:'누적 1km 뛰기',cond:p=>p.runTotal>=1000},
+  {id:'saver',ic:'💰',label:'알뜰 저축',desc:'5,000P 모으기',cond:p=>p.bank>=5000},
+];
+
+// ===== 세션 상태 =====
+let watchId=null,simTimer=null,tracking=false,last=null,path=[];
+let sessDist=0,sessPts=0,startTime=0,todayCounted=false,fastStreak=0;
+let simLat=37.5665,simLon=126.9780,simHeading=0;
+const $=id=>document.getElementById(id);
+const todayStr=()=>new Date().toISOString().slice(0,10);
+const weekStr=()=>{const d=new Date();const j=new Date(d.getFullYear(),0,1);const w=Math.ceil((((d-j)/86400000)+j.getDay()+1)/7);return d.getFullYear()+'-W'+w;};
+const yest=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.toISOString().slice(0,10);};
+
+function rolloverDay(){
+  const t=todayStr();
+  if(P.todayDate!==t){P.todayDate=t;P.todayDist=0;P.todayRun=0;}
+  if(P.missions.date!==t){P.missions={date:t,list:genMissions(t)};}
+  const wk=weekStr();
+  if(P.week.key!==wk){P.week={key:wk,walk:0,run:0,cycle:0,bonus:false};}
+  save();
+}
+
+function haversine(a,b){const R=6371000,r=x=>x*Math.PI/180;const dLa=r(b.lat-a.lat),dLo=r(b.lon-a.lon);const s=Math.sin(dLa/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dLo/2)**2;return R*2*Math.atan2(Math.sqrt(s),Math.sqrt(1-s));}
+
+function handlePoint(lat,lon,acc){
+  const now=Date.now(),gps=$('gps');
+  if(acc!=null){if(acc<=MAX_ACC){gps.className='gps good';$('gpsText').textContent='GPS 정확도 ±'+Math.round(acc)+'m';}else{gps.className='gps weak';$('gpsText').textContent='정확도 낮음 ±'+Math.round(acc)+'m (제외)';}}
+  else{gps.className='gps good';$('gpsText').textContent='시뮬레이션';}
+  if(acc!=null&&acc>MAX_ACC){last={lat,lon,t:now};return;}
+  const cur={lat,lon};path.push(cur);
+  if(last){
+    const d=haversine(last,cur),dt=(now-last.t)/1000,kmh=dt>0?(d/dt)*3.6:0;
+    if(d>.8&&dt>0&&kmh<300){
+      $('speed').textContent=kmh.toFixed(1);
+      const sp=SPORTS[currentSport];
+      if(kmh>sp.vmax){
+        fastStreak++;
+        if(fastStreak>=VEHICLE_CONSEC){setMode('vehicle','비정상 속도 — 적립 중단');showBanner('bad','🚗 '+sp.label+' 범위를 넘는 속도('+kmh.toFixed(0)+'km/h)가 계속 감지돼요. 실제 운동이 아니면 적립되지 않습니다.');}
+      }else{
+        fastStreak=0;clearBanner('bad');
+        if(P.todayDate!==todayStr()){rolloverDay();todayCounted=(P.lastDate===todayStr());}
+        sessDist+=d;
+        const g=d*sp.rate;
+        sessPts+=g;P.bank+=g;P.todayDist+=d;P.journey+=d;
+        P.history[todayStr()]=(P.history[todayStr()]||0)+d;
+        if(currentSport!=='walk'){P.runTotal+=d;P.todayRun+=d;}
+        P.week[currentSport]=(P.week[currentSport]||0)+d;
+        setMode(currentSport,sp.label+' 중 — 적립 +'+sp.rate+'P/m');
+        checkStreak();updateMissions();checkBadges();checkMultiBonus();save();renderAll();
+      }
+    }
+  }
+  last={lat,lon,t:now};draw();
+}
+
+function checkStreak(){
+  if(todayCounted||P.todayDist<DAILY_GOAL)return;
+  todayCounted=true;const t=todayStr();
+  if(P.lastDate===t){}else if(P.lastDate===yest()){P.streak+=1;P.lastDate=t;}else{P.streak=1;P.lastDate=t;}
+  if(P.streak>P.maxStreak)P.maxStreak=P.streak;
+  showBanner('good','🔥 오늘 목표 달성! '+P.streak+'일 연속이에요.'+(P.streak===P.maxStreak&&P.streak>1?' 최고 기록 경신!':''));
+}
+function updateMissions(){
+  for(const m of P.missions.list){
+    if(m.done)continue;
+    const v=m.type==='today'?P.todayDist:m.type==='session'?sessDist:P.todayRun;
+    m.progress=Math.min(v,m.target);
+    if(v>=m.target){m.done=true;P.bank+=m.reward;showBanner('good','🎯 미션 완료: '+m.label+' (+'+m.reward+'P)');}
+  }
+}
+function checkBadges(){
+  for(const b of BADGES){if(!P.badges[b.id]&&b.cond(P)){P.badges[b.id]=true;document.querySelector('.badgeDot').classList.add('alert');showBanner('good','🏅 업적 달성: '+b.label);}}
+}
+
+function renderAll(){
+  $('bankBal').textContent=Math.round(P.bank).toLocaleString();
+  $('bankWon').textContent=(P.bank*P_TO_WON).toFixed(2);
+  $('todayChip').textContent='오늘 +'+Math.round(sessPts).toLocaleString()+' P';
+  $('dist').textContent=Math.round(P.todayDist).toLocaleString();
+  $('goalV').textContent=Math.round(P.todayDist)+' / '+DAILY_GOAL+'m';
+  const done=P.todayDist>=DAILY_GOAL;
+  $('streakCard').classList.toggle('done',done);$('flame').classList.toggle('lit',done);
+  $('streakN').textContent=P.streak;
+  $('streakBest').textContent=P.maxStreak;
+  $('streakSub').textContent=done?'오늘 출석 완료 · 불꽃 유지 중':'오늘 목표를 채우면 불이 켜져요';
+  // 미션
+  $('missionDate').textContent=P.missions.date+' 의 미션';
+  $('missionList').innerHTML=P.missions.list.map(m=>{
+    const pct=Math.min(100,(m.progress/m.target)*100);
+    return `<div class="mission ${m.done?'done':''}">
+      <div class="top"><span class="ttl">${m.done?'✓ ':''}${m.label}</span><span class="rw">+${m.reward}P</span></div>
+      <div class="mbar"><i style="width:${pct}%"></i></div>
+      <div class="pg">${Math.round(m.progress)} / ${m.target}m ${m.done?'· 완료!':''}</div></div>`;
+  }).join('');
+  // 뱃지
+  $('badgeGrid').innerHTML=BADGES.map(b=>{
+    const got=!!P.badges[b.id];
+    return `<div class="badge ${got?'got':''}"><div class="ic">${b.ic}</div><div class="bl">${b.label}</div><div class="bd">${got?'달성!':b.desc}</div></div>`;
+  }).join('');
+  // 기록 그래프
+  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(d.toISOString().slice(0,10));}
+  const vals=days.map(d=>P.history[d]||0),mx=Math.max(...vals,1);
+  const wk=['일','월','화','수','목','금','토'];
+  $('chart').innerHTML=days.map(d=>{
+    const v=P.history[d]||0,hpct=(v/mx)*100,wd=wk[new Date(d).getDay()],isT=d===todayStr();
+    return `<div class="col"><div class="val">${v>0?Math.round(v):''}</div><div class="bar ${isT?'today':''}" style="height:${hpct}%"></div><div class="lab">${wd}</div></div>`;
+  }).join('');
+  // 요약
+  $('sumDays').textContent=Object.values(P.history).filter(v=>v>0).length;
+  $('sumRun').textContent=Math.round(P.runTotal).toLocaleString();
+  renderLeague();
+}
+function checkMultiBonus(){
+  if(P.week.bonus)return;
+  if(P.week.walk>=MULTI_GOAL&&P.week.run>=MULTI_GOAL&&P.week.cycle>=MULTI_GOAL){
+    P.week.bonus=true;P.bank+=MULTI_REWARD;
+    showBanner('good','🏆 멀티 종목 보너스! 이번 주 3종목 달성 (+'+MULTI_REWARD+'P)');
+  }
+}
+function renderLeague(){
+  const goals=['walk','run','cycle'];
+  $('multiList').innerHTML=goals.map(k=>{
+    const cur=P.week[k]||0,v=Math.min(cur,MULTI_GOAL),pct=(v/MULTI_GOAL)*100,done=cur>=MULTI_GOAL;
+    return `<div class="mission ${done?'done':''}"><div class="top"><span class="ttl">${done?'✓ ':''}${SPORTS[k].label} ${MULTI_GOAL}m</span><span class="rw">${Math.round(cur)}m</span></div><div class="mbar"><i style="width:${pct}%"></i></div></div>`;
+  }).join('');
+  $('multiStatus').textContent=P.week.bonus?('이번 주 보너스 '+MULTI_REWARD+'P 획득 완료!'):('3종목 모두 '+MULTI_GOAL+'m 달성하면 '+MULTI_REWARD+'P');
+  const sp=currentSport,mine=Math.round(P.week[sp]||0);
+  const rows=[...LEAGUE[sp].map(([n,d])=>({n,d,me:false})),{n:'나',d:mine,me:true}].sort((a,b)=>b.d-a.d);
+  $('leagueSport').textContent=SPORTS[sp].label+' 리그';
+  $('leagueList').innerHTML=rows.map((r,i)=>`<div class="lrow ${r.me?'me':''}"><span class="rank">${i+1}</span><span class="lname">${r.n}</span><span class="ldist">${r.d.toLocaleString()}m</span></div>`).join('');
+}
+function setMode(c,t){$('mode').className='mode '+c;$('modeText').textContent=t;}
+function showBanner(t,m){const id=t==='bad'?'Bad':t==='warn'?'Warn':'Good';const b=$('ban'+id);b.textContent=m;b.classList.add('show');if(t!=='bad')setTimeout(()=>b.classList.remove('show'),3500);}
+function clearBanner(t){const id=t==='bad'?'Bad':t==='warn'?'Warn':'Good';$('ban'+id).classList.remove('show');}
+function tick(){if(!tracking)return;const s=Math.floor((Date.now()-startTime)/1000);$('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');requestAnimationFrame(()=>setTimeout(tick,500));}
+
+let lmap=null,lline=null,lmarker=null;
+function initMap(){
+  if(lmap||typeof L==='undefined')return;
+  lmap=L.map('map',{zoomControl:false,attributionControl:true}).setView([37.5665,126.978],16);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(lmap);
+  lline=L.polyline([],{color:'#185fa5',weight:5,opacity:.9}).addTo(lmap);
+}
+function draw(){
+  if(!lmap||typeof L==='undefined')return;
+  const pts=path.map(p=>[p.lat,p.lon]);
+  lline.setLatLngs(pts);
+  if(pts.length){
+    const last=pts[pts.length-1];
+    if(!lmarker)lmarker=L.circleMarker(last,{radius:6,color:'#fff',weight:2,fillColor:'#185fa5',fillOpacity:1}).addTo(lmap);
+    else lmarker.setLatLng(last);
+    lmap.panTo(last,{animate:true,duration:.5});
+  }else if(lmarker){lmap.removeLayer(lmarker);lmarker=null;}
+}
+
+function beginSession(){rolloverDay();tracking=true;startTime=Date.now();last=null;sessDist=0;sessPts=0;fastStreak=0;todayCounted=(P.lastDate===todayStr());$('startBtn').disabled=true;$('stopBtn').disabled=false;$('simBtn').disabled=true;tick();}
+function start(){if(tracking)return;if(!navigator.geolocation){showBanner('warn','이 브라우저는 GPS를 지원하지 않아요. 시뮬로 테스트하세요.');return;}beginSession();setMode('walk','GPS 신호 잡는 중…');
+  watchId=navigator.geolocation.watchPosition(p=>handlePoint(p.coords.latitude,p.coords.longitude,p.coords.accuracy),e=>{showBanner('warn','위치 권한이 필요해요. 허용하거나 시뮬로 테스트하세요. ('+e.message+')');stop();},{enableHighAccuracy:true,maximumAge:0,timeout:10000});}
+function stop(){tracking=false;if(watchId!=null){navigator.geolocation.clearWatch(watchId);watchId=null;}if(simTimer){clearInterval(simTimer);simTimer=null;}$('startBtn').disabled=false;$('stopBtn').disabled=true;$('simBtn').disabled=false;setMode('','일시 정지');}
+function simulate(){if(tracking)return;beginSession();showBanner('warn','시뮬레이션 모드: 가상 경로로 적립·미션·업적이 어떻게 도는지 보여줍니다.');
+  simTimer=setInterval(()=>{simHeading+=(Math.random()-.5)*.8;const st=.00009+Math.random()*.00006;simLat+=Math.cos(simHeading)*st;simLon+=Math.sin(simHeading)*st;handlePoint(simLat,simLon,8);},600);}
+function wipe(){if(!confirm('스트릭·저축·미션·업적·기록을 모두 삭제할까요? 되돌릴 수 없어요.'))return;P=def();try{localStorage.removeItem(KEY);}catch(e){}mem=null;stop();path=[];sessDist=0;sessPts=0;$('time').textContent='0:00';$('speed').textContent='0.0';setMode('','대기 중');document.querySelector('.badgeDot').classList.remove('alert');rolloverDay();renderAll();draw();}
+
+function showTab(name,btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  $('tab-'+name).classList.add('active');
+  document.querySelectorAll('.tabbar button').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  if(name==='badge')document.querySelector('.badgeDot').classList.remove('alert');
+  if(name==='home')requestAnimationFrame(()=>{if(lmap)lmap.invalidateSize();draw();});
+  if(name==='league')renderLeague();
+}
+document.querySelectorAll('.tabbar button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab,b));
+document.querySelectorAll('.sportseg button').forEach(b=>b.onclick=()=>{currentSport=b.dataset.sport;document.querySelectorAll('.sportseg button').forEach(x=>x.classList.remove('on'));b.classList.add('on');renderLeague();});
+$('startBtn').onclick=start;$('stopBtn').onclick=stop;$('simBtn').onclick=simulate;$('wipeBtn').onclick=wipe;
+rolloverDay();renderAll();initMap();
+</script>
+</body>
+</html>
